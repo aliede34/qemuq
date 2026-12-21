@@ -270,6 +270,7 @@ static void gd_update_caption(GtkDisplayState *s)
     }
 
     g_free(prefix);
+    gd_vbox_update_status(s);
 }
 
 static void gd_update_geometry_hints(VirtualConsole *vc)
@@ -561,6 +562,7 @@ static void gd_switch(DisplayChangeListener *dcl,
     } else {
         gd_update_full_redraw(vc);
     }
+    gd_vbox_update_status(vc->s);
 }
 
 static const DisplayChangeListenerOps dcl_ops = {
@@ -722,6 +724,7 @@ static void gd_mouse_mode_change(Notifier *notify, void *data)
         VirtualConsole *vc = g_ptr_array_index(s->vcs, i);
         gd_update_cursor(vc);
     }
+    gd_vbox_update_status(s);
 }
 
 /** GTK Events **/
@@ -1639,6 +1642,7 @@ static void gd_menu_show_menubar(GtkMenuItem *item, void *opaque)
     if (vc) {
         gd_update_windowsize(vc);
     }
+    gd_vbox_update_status(s);
 }
 
 static void gd_accel_show_menubar(void *opaque)
@@ -1653,8 +1657,20 @@ static void gd_menu_full_screen(GtkMenuItem *item, void *opaque)
     VirtualConsole *vc = gd_vc_find_current(s);
 
     if (!s->full_screen) {
+        s->sidebar_visible = s->sidebar_revealer ?
+            gtk_revealer_get_reveal_child(GTK_REVEALER(s->sidebar_revealer)) :
+            FALSE;
         gtk_notebook_set_show_tabs(GTK_NOTEBOOK(s->notebook), FALSE);
         gtk_widget_hide(s->menu_bar);
+        if (s->vbox_toolbar) {
+            gtk_widget_hide(s->vbox_toolbar);
+        }
+        if (s->sidebar_revealer) {
+            gtk_widget_hide(s->sidebar_revealer);
+        }
+        if (s->status_bar) {
+            gtk_widget_hide(s->status_bar);
+        }
         if (vc && vc->type == GD_VC_GFX) {
             gtk_widget_set_size_request(vc->gfx.drawing_area, -1, -1);
         }
@@ -1667,12 +1683,24 @@ static void gd_menu_full_screen(GtkMenuItem *item, void *opaque)
                     GTK_CHECK_MENU_ITEM(s->show_menubar_item))) {
             gtk_widget_show(s->menu_bar);
         }
+        if (s->vbox_toolbar) {
+            gtk_widget_show(s->vbox_toolbar);
+        }
+        if (s->sidebar_revealer) {
+            gtk_widget_show(s->sidebar_revealer);
+            gtk_revealer_set_reveal_child(GTK_REVEALER(s->sidebar_revealer),
+                                          s->sidebar_visible);
+        }
+        if (s->status_bar) {
+            gtk_widget_show(s->status_bar);
+        }
         s->full_screen = FALSE;
         if (vc && vc->type == GD_VC_GFX) {
             vc->gfx.scale_x = vc->gfx.preferred_scale;
             vc->gfx.scale_y = vc->gfx.preferred_scale;
             gd_update_windowsize(vc);
         }
+        gd_vbox_update_status(s);
     }
 
     if (vc) {
@@ -1765,6 +1793,7 @@ static void gd_menu_zoom_fit(GtkMenuItem *item, void *opaque)
 
     gd_update_windowsize(vc);
     gd_update_full_redraw(vc);
+    gd_vbox_update_status(s);
 }
 
 static void gd_grab_update(VirtualConsole *vc, bool kbd, bool ptr)
@@ -1883,6 +1912,7 @@ static void gd_menu_grab_input(GtkMenuItem *item, void *opaque)
     if (vc) {
         gd_update_cursor(vc);
     }
+    gd_vbox_update_status(s);
 }
 
 static void gd_change_page(GtkNotebook *nb, gpointer arg1, guint arg2,
@@ -1918,6 +1948,8 @@ static void gd_change_page(GtkNotebook *nb, gpointer arg1, guint arg2,
 
     gd_update_windowsize(vc);
     gd_update_cursor(vc);
+    gd_vbox_refresh_consoles(s);
+    gd_vbox_update_status(s);
 }
 
 static gboolean gd_enter_event(GtkWidget *widget, GdkEventCrossing *crossing,
@@ -2050,6 +2082,7 @@ static void gd_rebuild_vc_menu(GtkDisplayState *s)
         g_signal_handlers_unblock_by_func(vc->menu_item,
                                           gd_menu_switch_vc, s);
     }
+    gd_vbox_refresh_consoles(s);
 }
 
 #if defined(CONFIG_VTE)
@@ -2713,7 +2746,7 @@ static void gd_create_menu_view(GtkDisplayState *s, DisplayOptions *opts)
     s->show_menubar_item = gtk_check_menu_item_new_with_mnemonic(
             _("Show Menubar"));
     gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(s->show_menubar_item),
-                                   !opts->u.gtk.has_show_menubar ||
+                                   opts->u.gtk.has_show_menubar &&
                                    opts->u.gtk.show_menubar);
     gtk_accel_group_connect(s->accel_group, GDK_KEY_m, HOTKEY_MODIFIERS, 0,
             g_cclosure_new_swap(G_CALLBACK(gd_accel_show_menubar), s, NULL));
@@ -2873,8 +2906,21 @@ static void gtk_display_init(DisplayState *ds, DisplayOptions *opts)
 
     gd_update_caption(s);
 
+    GtkWidget *main_hbox;
+
+    gd_vbox_apply_css(s);
+
+    main_hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+
     gtk_box_pack_start(GTK_BOX(s->vbox), s->menu_bar, FALSE, TRUE, 0);
-    gtk_box_pack_start(GTK_BOX(s->vbox), s->notebook, TRUE, TRUE, 0);
+    gtk_box_pack_start(GTK_BOX(s->vbox), gd_vbox_create_toolbar(s),
+                       FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(main_hbox), gd_vbox_create_sidebar(s),
+                       FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(main_hbox), s->notebook, TRUE, TRUE, 0);
+    gtk_box_pack_start(GTK_BOX(s->vbox), main_hbox, TRUE, TRUE, 0);
+    gtk_box_pack_end(GTK_BOX(s->vbox), gd_vbox_create_statusbar(s),
+                     FALSE, FALSE, 0);
 
     gtk_container_add(GTK_CONTAINER(s->window), s->vbox);
 
@@ -2887,10 +2933,15 @@ static void gtk_display_init(DisplayState *ds, DisplayOptions *opts)
         }
     }
 
-    if (opts->u.gtk.has_show_menubar &&
-        !opts->u.gtk.show_menubar) {
+    if (!(opts->u.gtk.has_show_menubar && opts->u.gtk.show_menubar)) {
         gtk_widget_hide(s->menu_bar);
     }
+
+    gd_vbox_refresh_consoles(s);
+    gd_vbox_refresh_devices(s);
+    gd_vbox_refresh_snapshots(s);
+    gd_vbox_refresh_sysinfo(s);
+    gd_vbox_update_status(s);
 
     vc = gd_vc_find_current(s);
     gtk_widget_set_sensitive(s->view_menu, vc != NULL);
@@ -2991,6 +3042,7 @@ static void gtk_display_cleanup(void)
     gd_clipboard_cleanup(s);
     g_signal_handlers_disconnect_by_func(s->notebook,
                                          G_CALLBACK(gd_change_page), s);
+    g_clear_pointer(&s->snapshot_selected, g_free);
     g_clear_pointer(&s->vcs, g_ptr_array_unref);
     g_clear_pointer(&s->window, gtk_widget_destroy);
     g_clear_object(&s->null_cursor);

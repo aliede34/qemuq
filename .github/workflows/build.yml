@@ -1,0 +1,148 @@
+name: Build QEMU GTK3 UI (Linux & Windows)
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-linux:
+    name: Build Linux (x86_64-softmmu + GTK3)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install QEMU and GTK3 dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            ninja-build \
+            pkg-config \
+            python3 \
+            python3-pip \
+            python3-venv \
+            libglib2.0-dev \
+            libpixman-1-dev \
+            libslirp-dev \
+            libgtk-3-dev \
+            libvte-2.91-dev \
+            libepoxy-dev \
+            zlib1g-dev \
+            bzip2
+          python3 -m pip install --break-system-packages "meson>=1.6.0"
+
+      - name: Configure QEMU
+        run: |
+          mkdir -p build
+          cd build
+          ../configure --target-list=x86_64-softmmu --enable-gtk --enable-slirp
+
+      - name: Build qemu-system-x86_64
+        run: ninja -C build -j"$(nproc)" qemu-system-x86_64
+
+      - name: Run unit tests
+        run: make -C build -j"$(nproc)" check-unit
+
+      - name: Package Linux artifact
+        run: |
+          mkdir -p dist/qemu-linux-x86_64
+          cp build/qemu-system-x86_64 dist/qemu-linux-x86_64/
+          cp -r pc-bios dist/qemu-linux-x86_64/
+
+      - name: Upload Linux artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: qemu-system-x86_64-linux
+          path: dist/qemu-linux-x86_64
+
+  build-windows:
+    name: Build Windows (UCRT64 x86_64-softmmu + GTK3)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup MSYS2 (ucrt64)
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            bison
+            diffutils
+            flex
+            git
+            make
+            sed
+            mingw-w64-ucrt-x86_64-binutils
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-gtk3
+            mingw-w64-ucrt-x86_64-glib2
+            mingw-w64-ucrt-x86_64-pixman
+            mingw-w64-ucrt-x86_64-meson
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-python-setuptools
+            mingw-w64-ucrt-x86_64-python-wheel
+            mingw-w64-ucrt-x86_64-zlib
+            mingw-w64-ucrt-x86_64-bzip2
+            mingw-w64-ucrt-x86_64-zstd
+            mingw-w64-ucrt-x86_64-libepoxy
+            mingw-w64-ucrt-x86_64-adwaita-icon-theme
+            mingw-w64-ucrt-x86_64-hicolor-icon-theme
+
+      - name: Configure QEMU
+        run: |
+          mkdir -p build
+          cd build
+          ../configure --target-list=x86_64-softmmu --enable-gtk
+
+      - name: Build qemu-system-x86_64.exe and qemu-system-x86_64w.exe
+        run: ninja -C build -j"$(nproc)" qemu-system-x86_64.exe qemu-system-x86_64w.exe
+
+      - name: Bundle Windows binary, UCRT64 DLLs, and GTK3 runtime data
+        run: |
+          mkdir -p dist/qemu-windows-x86_64/share
+          cp build/qemu-system-x86_64.exe dist/qemu-windows-x86_64/
+          cp build/qemu-system-x86_64w.exe dist/qemu-windows-x86_64/
+          cp -r pc-bios/* dist/qemu-windows-x86_64/share/
+
+          mkdir -p dist/qemu-windows-x86_64/lib/gdk-pixbuf-2.0
+          cp -r /ucrt64/lib/gdk-pixbuf-2.0/* dist/qemu-windows-x86_64/lib/gdk-pixbuf-2.0/
+
+          # Copy all transitive /ucrt64/bin DLL dependencies for executables and gdk-pixbuf loaders
+          ldd dist/qemu-windows-x86_64/qemu-system-x86_64w.exe \
+              dist/qemu-windows-x86_64/qemu-system-x86_64.exe \
+              dist/qemu-windows-x86_64/lib/gdk-pixbuf-2.0/*/loaders/*.dll \
+            | awk '/\/ucrt64\/bin\// {print $3}' \
+            | sort -u \
+            | xargs -r -I{} cp -v {} dist/qemu-windows-x86_64/
+
+          # Copy GLib spawn helpers if present
+          cp -v /ucrt64/bin/gspawn-win64-helper*.exe dist/qemu-windows-x86_64/ || true
+
+          # Copy GTK3 GSettings schemas, mime database, and icons
+          mkdir -p dist/qemu-windows-x86_64/share/glib-2.0/schemas
+          cp /ucrt64/share/glib-2.0/schemas/gschemas.compiled \
+            dist/qemu-windows-x86_64/share/glib-2.0/schemas/
+
+          if [ -d /ucrt64/share/mime ]; then
+            mkdir -p dist/qemu-windows-x86_64/share/mime
+            cp -r /ucrt64/share/mime/* dist/qemu-windows-x86_64/share/mime/
+          fi
+
+          mkdir -p dist/qemu-windows-x86_64/share/icons
+          cp -r /ucrt64/share/icons/Adwaita dist/qemu-windows-x86_64/share/icons/
+          cp -r /ucrt64/share/icons/hicolor dist/qemu-windows-x86_64/share/icons/
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: qemu-system-x86_64-windows
+          path: dist/qemu-windows-x86_64
