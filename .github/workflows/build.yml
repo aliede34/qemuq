@@ -76,6 +76,7 @@ jobs:
             bison
             diffutils
             flex
+            git
             make
             sed
             mingw-w64-ucrt-x86_64-binutils
