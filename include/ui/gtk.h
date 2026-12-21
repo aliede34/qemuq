@@ -129,6 +129,40 @@ struct GtkDisplayState {
 
     GtkWidget *vbox;
     GtkWidget *notebook;
+
+    /* VirtualBox-style UI chrome */
+    GtkWidget *vbox_toolbar;
+    GtkWidget *sidebar_toggle_btn;
+    GtkWidget *toolbar_title_label;
+    GtkWidget *toolbar_state_badge;
+    GtkWidget *btn_pause;
+    GtkWidget *btn_reset;
+    GtkWidget *btn_power;
+    GtkWidget *btn_snapshot;
+    GtkWidget *btn_fullscreen;
+    GtkWidget *view_popover_btn;
+    GtkWidget *pop_grab_check;
+    GtkWidget *pop_zoom_fit_check;
+    GtkWidget *pop_menubar_check;
+    GtkWidget *pop_copy_btn;
+
+    GtkWidget *sidebar_revealer;
+    GtkWidget *sidebar_stack;
+    GtkWidget *consoles_list;
+    GtkWidget *devices_list;
+    GtkWidget *snapshots_list;
+    GtkWidget *sysinfo_box;
+    char *snapshot_selected;
+    gboolean sidebar_visible;
+    bool vbox_syncing_ui;
+
+    GtkWidget *status_bar;
+    GtkWidget *status_iso_label;
+    GtkWidget *status_net_label;
+    GtkWidget *status_res_label;
+    GtkWidget *status_grab_label;
+    GtkWidget *status_state_label;
+
     int button_mask;
     gboolean last_set;
     int last_x;
@@ -236,6 +270,17 @@ int gd_gl_area_make_current(DisplayGLCtx *dgc,
 /* gtk-clipboard.c */
 void gd_clipboard_init(GtkDisplayState *gd);
 void gd_clipboard_cleanup(GtkDisplayState *gd);
+
+/* gtk-vbox.c */
+void gd_vbox_apply_css(GtkDisplayState *s);
+GtkWidget *gd_vbox_create_toolbar(GtkDisplayState *s);
+GtkWidget *gd_vbox_create_sidebar(GtkDisplayState *s);
+GtkWidget *gd_vbox_create_statusbar(GtkDisplayState *s);
+void gd_vbox_update_status(GtkDisplayState *s);
+void gd_vbox_refresh_consoles(GtkDisplayState *s);
+void gd_vbox_refresh_devices(GtkDisplayState *s);
+void gd_vbox_refresh_snapshots(GtkDisplayState *s);
+void gd_vbox_refresh_sysinfo(GtkDisplayState *s);
 
 void gd_update_scale(VirtualConsole *vc, int ww, int wh, int fbw, int fbh);
 
