@@ -101,15 +101,17 @@ jobs:
         run: |
           mkdir -p build
           cd build
-          ../configure --target-list=x86_64-softmmu --enable-gtk --prefix=/ --bindir=/ --datadir=/share/qemu
+          ../configure --target-list=x86_64-softmmu --enable-gtk
 
       - name: Build qemu-system-x86_64.exe and qemu-system-x86_64w.exe
-        run: ninja -C build -j"$(nproc)"
+        run: ninja -C build -j"$(nproc)" qemu-system-x86_64.exe qemu-system-x86_64w.exe
 
       - name: Bundle Windows binary, UCRT64 DLLs, and GTK3 runtime data
         run: |
-          mkdir -p dist/qemu-windows-x86_64
-          DESTDIR="$PWD/dist/qemu-windows-x86_64" ninja -C build install
+          mkdir -p dist/qemu-windows-x86_64/share
+          cp build/qemu-system-x86_64.exe dist/qemu-windows-x86_64/
+          cp build/qemu-system-x86_64w.exe dist/qemu-windows-x86_64/
+          cp -r pc-bios/* dist/qemu-windows-x86_64/share/
 
           # Copy all transitive /ucrt64/bin DLL dependencies
           ldd dist/qemu-windows-x86_64/qemu-system-x86_64w.exe \
