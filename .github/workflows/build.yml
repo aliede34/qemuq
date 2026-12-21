@@ -113,23 +113,33 @@ jobs:
           cp build/qemu-system-x86_64w.exe dist/qemu-windows-x86_64/
           cp -r pc-bios/* dist/qemu-windows-x86_64/share/
 
-          # Copy all transitive /ucrt64/bin DLL dependencies
+          mkdir -p dist/qemu-windows-x86_64/lib/gdk-pixbuf-2.0
+          cp -r /ucrt64/lib/gdk-pixbuf-2.0/* dist/qemu-windows-x86_64/lib/gdk-pixbuf-2.0/
+
+          # Copy all transitive /ucrt64/bin DLL dependencies for executables and gdk-pixbuf loaders
           ldd dist/qemu-windows-x86_64/qemu-system-x86_64w.exe \
+              dist/qemu-windows-x86_64/qemu-system-x86_64.exe \
+              dist/qemu-windows-x86_64/lib/gdk-pixbuf-2.0/*/loaders/*.dll \
             | awk '/\/ucrt64\/bin\// {print $3}' \
             | sort -u \
             | xargs -r -I{} cp -v {} dist/qemu-windows-x86_64/
 
-          # Copy GTK3 GSettings schemas, icons, and gdk-pixbuf loaders
+          # Copy GLib spawn helpers if present
+          cp -v /ucrt64/bin/gspawn-win64-helper*.exe dist/qemu-windows-x86_64/ || true
+
+          # Copy GTK3 GSettings schemas, mime database, and icons
           mkdir -p dist/qemu-windows-x86_64/share/glib-2.0/schemas
           cp /ucrt64/share/glib-2.0/schemas/gschemas.compiled \
             dist/qemu-windows-x86_64/share/glib-2.0/schemas/
 
+          if [ -d /ucrt64/share/mime ]; then
+            mkdir -p dist/qemu-windows-x86_64/share/mime
+            cp -r /ucrt64/share/mime/* dist/qemu-windows-x86_64/share/mime/
+          fi
+
           mkdir -p dist/qemu-windows-x86_64/share/icons
           cp -r /ucrt64/share/icons/Adwaita dist/qemu-windows-x86_64/share/icons/
           cp -r /ucrt64/share/icons/hicolor dist/qemu-windows-x86_64/share/icons/
-
-          mkdir -p dist/qemu-windows-x86_64/lib/gdk-pixbuf-2.0
-          cp -r /ucrt64/lib/gdk-pixbuf-2.0/* dist/qemu-windows-x86_64/lib/gdk-pixbuf-2.0/
 
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
