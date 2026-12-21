@@ -101,18 +101,18 @@ jobs:
         run: |
           mkdir -p build
           cd build
-          ../configure --target-list=x86_64-softmmu --enable-gtk
+          ../configure --target-list=x86_64-softmmu --enable-gtk --prefix=/ --bindir=/ --datadir=/share/qemu
 
-      - name: Build qemu-system-x86_64.exe
-        run: ninja -C build -j"$(nproc)" qemu-system-x86_64.exe
+      - name: Build qemu-system-x86_64.exe and qemu-system-x86_64w.exe
+        run: ninja -C build -j"$(nproc)"
 
       - name: Bundle Windows binary, UCRT64 DLLs, and GTK3 runtime data
         run: |
           mkdir -p dist/qemu-windows-x86_64
-          cp build/qemu-system-x86_64.exe dist/qemu-windows-x86_64/
+          DESTDIR="$PWD/dist/qemu-windows-x86_64" ninja -C build install
 
           # Copy all transitive /ucrt64/bin DLL dependencies
-          ldd build/qemu-system-x86_64.exe \
+          ldd dist/qemu-windows-x86_64/qemu-system-x86_64w.exe \
             | awk '/\/ucrt64\/bin\// {print $3}' \
             | sort -u \
             | xargs -r -I{} cp -v {} dist/qemu-windows-x86_64/
@@ -128,9 +128,6 @@ jobs:
 
           mkdir -p dist/qemu-windows-x86_64/lib/gdk-pixbuf-2.0
           cp -r /ucrt64/lib/gdk-pixbuf-2.0/* dist/qemu-windows-x86_64/lib/gdk-pixbuf-2.0/
-
-          # Copy QEMU firmware/BIOS data
-          cp -r pc-bios dist/qemu-windows-x86_64/
 
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
